@@ -68,7 +68,7 @@ Ask:
   - `stop` — the lead tells every member to stop at once and end its turn, then reports where things stand.
 
   In every case the lead warns the user once when use passes 80% of the limit (`budget.warnAt`, a share between 0 and 1, if they want another threshold). Say plainly that the limit is kept by the lead checking `fleet status`, not by Claude Code: members can go a little past it between two checks, and a usage limit of the account can still pause the fleet earlier.
-- **How members run** (`launch`): `session` (separate Claude desktop sessions — best, needs the desktop app's session tools), `subagent` (background subagents of this session), or `headless` (`claude -p` processes).
+- **How members run** (`launch`): `session` (separate Claude desktop sessions — best, needs the desktop app's session tools), `subagent` (background subagents of this session), or `headless` (`claude -p` processes). Only desktop sessions have the built-in browser, so a member who checks or reproduces UI work in a browser (a tester, a builder of a web front end) runs as `session`; a headless member cannot.
 - The **dashboard language** (`en`, `vi`, `ja`, `ko`, `zh`; default: the user's language).
 
 ## 7. Write the plan

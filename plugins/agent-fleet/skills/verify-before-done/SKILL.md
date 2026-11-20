@@ -1,6 +1,6 @@
 ---
 name: verify-before-done
-description: Prove a claim before you make it — identify the command that proves it, run it fresh, read the whole output, attach the evidence — before marking a ticket fixed, integrated or verified, posting `ready` in a thread, or reporting work as done; and never trust a teammate's "done" without checking it. Use every time you are about to say something works, passes, is ready or is finished.
+description: Prove a claim before you make it — identify the command that proves it, run it fresh, read the whole output, attach the evidence — before marking a ticket fixed, integrated or verified, posting `ready` in a thread, or reporting work as done; check what users see in a browser; and never trust a teammate's "done" without checking it. Use every time you are about to say something works, passes, is ready or is finished.
 ---
 
 # Verify before you call it done
@@ -35,8 +35,26 @@ Before any claim:
 | the regression test works | it failed before the fix and passes after | it passes once |
 | types/lint clean | that tool's output: 0 errors | the build passing |
 | an acceptance criterion is met | that criterion exercised, line by line | the test suite passing |
+| a UI change works | the page opened in a browser, the criterion clicked through, what the page showed, console errors and failed requests (below) | the component's unit tests; the build passing; reading the JSX |
 | a teammate's or subagent's work is done | the diff (`git show`) and its checks run by you | their message saying so |
 | `ready` for teammates | committed, the path and sha, the consumer's view working (an import compiles, an endpoint answers) | "pushed to my branch" |
+
+## Check what users see in a browser
+
+Anything a person sees or clicks — a page, a form, a dialog, a layout, a redirect after sign-in — is proven in a browser, not by tests alone. A desktop session has a built-in browser pane (the `mcp__Claude_Browser__*` tools); use it unless the owner asked for their own Chrome (`mcp__claude-in-chrome__*`). Load the tools you need with ToolSearch in one call when they are deferred.
+
+1. **Serve the code the claim is about** — your ticket branch for `fixed`, the integration branch for `verified` — from your worktree: the project's dev command in the background on a free port (never one a teammate's server holds: check it first with `netstat -ano | findstr :<port>` on Windows, `lsof -i :<port>` elsewhere), then `preview_start` with `url: http://localhost:<port>` (or with `name`, when `.claude/launch.json` has the app). Note the PID; stop it by PID when you are done.
+2. **Walk the acceptance criteria as a user would**: `navigate`, `find` or `read_page` for the element, `computer` to click and type, then `read_page` / `get_page_text` for what the page now says. Prefer reading the page to screenshots; take a screenshot for layout, and `resize_window` (`mobile`, `colorScheme: "dark"`) when the criterion is about a viewport or a theme — reset it to `desktop` afterwards.
+3. **Read what the page hides**: `read_console_messages` with `onlyErrors: true`, and `read_network_requests` for the calls the step makes (a 4xx/5xx, a request that never fires). An error there fails the check even when the page looks right.
+4. **Write the evidence as text** in the Log — the URL, the steps, what the page showed, the counts — since a screenshot does not reach the board:
+
+```markdown
+- 15:05 test-web: verified on integration/wiki-phase-2 @ 8c41d2e — http://localhost:5174/wiki/a: typed "@an" in a comment → list shows "Anna Ng"; picked her → chip "@Anna Ng", Save → toast "Comment posted"; POST /api/comments 201; console 0 errors; mobile 375 px: list fits, no horizontal scroll
+```
+
+Never type real passwords, keys or personal data into a page: use the project's seed or test accounts, on a local or staging host only. Sign-in pages that need the owner's account are theirs to complete. A member with no browser tools (a headless `claude -p` member, a sandbox) writes `Unverified in a browser: <what and why>` and asks the lead for a member who has one — it does not mark a UI criterion verified from the code.
+
+When you file a UI bug (`write-ticket`), reproduce it the same way and put the steps, the URL, the console error and the failing request in the ticket.
 
 ## Red flags — stop and run the check
 

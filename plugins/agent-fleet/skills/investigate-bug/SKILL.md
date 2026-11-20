@@ -12,7 +12,7 @@ description: Find the root cause of a bug, failing test or unexpected behaviour 
 ### 1. Reproduce and read
 
 - Read the whole error: message, stack trace, file and line, exit code. Warnings too.
-- Reproduce it reliably from a clean state, with the exact command. Not reproducible → gather data (logs, inputs, timing), do not guess.
+- Reproduce it reliably from a clean state, with the exact command. A bug a user sees in the app: reproduce it in the browser pane (the steps in `verify-before-done`), with the URL, the clicks, the console error and the failing request. Not reproducible → gather data (logs, inputs, timing), do not guess.
 - What changed? `git log` and `git diff` on the area, new dependencies, config, environment.
 - In a system with several components (client → API → service → database, CI → build → script), find **where** it breaks before **why**: log what enters and leaves each boundary once, run it, and read which boundary is wrong.
 
