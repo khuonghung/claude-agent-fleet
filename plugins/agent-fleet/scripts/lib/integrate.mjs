@@ -12,7 +12,7 @@ const git = (dir, ...args) => {
   return { ok: r.status === 0, out: (r.stdout ?? "").trim() };
 };
 
-/** The commit a `Fix:` line names: the last hex word of 7 to 40 characters ("dev-api/fix @ 3f2a1c9" → 3f2a1c9). */
+/** The commit a `Fix:` line names: the last hex word of 7 to 40 characters ("fix/da-004-expired-session-401 @ 3f2a1c9" → 3f2a1c9). */
 export const shaOfFix = (fix) => [...String(fix).matchAll(/\b([0-9a-f]{7,40})\b/gi)].at(-1)?.[1];
 
 /**
@@ -34,7 +34,8 @@ export function integrationPlan(fleet, roster) {
     if (resolved?.ok) full.set(t.id, resolved.out);
   }
   const byCommit = new Map([...full].map(([id, sha]) => [sha, id]));
-  const ticketOf = (sha, subject) => byCommit.get(sha) ?? [...ids].find((id) => new RegExp(`\\b${id}\\b`).test(subject));
+  // A commit names its ticket in a `Refs:` trailer (the protocol's way) or, in older fleets, in its subject.
+  const ticketOf = (sha, text) => byCommit.get(sha) ?? [...ids].find((id) => new RegExp(`\\b${id}\\b`).test(text));
   const ready = tickets.filter((t) => t.status === "fixed");
   const merged = [];
   const missing = [];
@@ -49,12 +50,13 @@ export function integrationPlan(fleet, roster) {
       merged.push({ id: t.id, sha: sha.slice(0, 7) });
       continue;
     }
-    const commits = git(dir, "log", "--reverse", "--format=%H%x1f%s", `${into}..${sha}`)
-      .out.split("\n")
+    const commits = git(dir, "log", "--reverse", "--format=%H%x1f%s%x1f%b%x1e", `${into}..${sha}`)
+      .out.split("\x1e")
+      .map((record) => record.trim())
       .filter(Boolean)
-      .map((line) => {
-        const [hash, subject] = line.split("\x1f");
-        return { sha: hash, subject, ticket: ticketOf(hash, subject) };
+      .map((record) => {
+        const [hash, subject, body = ""] = record.split("\x1f");
+        return { sha: hash, subject, ticket: ticketOf(hash, `${subject}\n${body}`) };
       });
     candidates.push({ ticket: t, sha, commits });
   }
@@ -76,18 +78,17 @@ export function integrationPlan(fleet, roster) {
     const all = [...along, c.ticket.id].map((id) => tickets.find((t) => t.id === id));
     const files = git(dir, "diff", "--name-only", `${into}...${c.sha}`).out.split("\n").filter(Boolean);
     const packages = [...new Set(files.map(packageOf))];
-    const named = packages.filter((p) => p !== "(root)").map((p) => p.split("/").at(-1));
-    const scope = named.length === 0 ? "repo" : named.length <= 2 ? named.join(",") : "multi";
-    const subject = `merge(${scope}): ${all.map((t) => t.title || t.id).join("; ")}`.replace(/"/g, "'");
-    const message = subject.length > 72 ? `${subject.slice(0, 71)}…` : subject;
-    const list = all.map((t) => t.id).join(", ");
+    const [message, ...body] = mergeMessage(dir, c, all);
+    // One -m per paragraph; quotes, backticks and $ would end or expand the shell's double-quoted string.
+    const quoted = [message, ...body].map((part) => `-m "${part.replace(/["`]/g, "'").replace(/\$/g, "\\$")}"`);
     merges.push({
       tickets: all.map((t) => t.id),
       sha: c.sha.slice(0, 7),
       commits: c.commits.length,
       packages,
       message,
-      command: `git merge --no-ff ${c.sha.slice(0, 7)} -m "${message}" -m "Tickets: ${list}"`,
+      body: body.join("\n\n"),
+      command: `git merge --no-ff ${c.sha.slice(0, 7)} ${quoted.join(" ")}`,
     });
   }
   const touched = new Set(merges.flatMap((m) => m.packages));
@@ -102,6 +103,41 @@ export function integrationPlan(fleet, roster) {
     unticketed,
     fullSuite: { needed: shared.length > 0, because: shared },
   };
+}
+
+/** A branch named for its change (`fix/da-004-expired-session-401`), not a member's worktree (`claude/kwp2-dev-api-ae6ee0`). */
+const TICKET_BRANCH = /^(feat|fix|perf|refactor|docs|test|tests|chore|build|ci|style|revert)\/[a-z0-9][\w.-]*$/i;
+
+/** A commit subject without its `type(scope):` and ticket ids: what the change does ("return 401 when the session expired"). */
+export const summaryOf = (subject) =>
+  String(subject)
+    .replace(/^\w+(\([^)]*\))?!?:\s*/, "")
+    .replace(/\(?\b[A-Z][A-Z0-9]*-\d+[a-z]?\b\)?:?/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
+/** Cut at a word boundary to fit `max` characters. */
+const clip = (text, max) => {
+  if (text.length <= max) return text;
+  const space = text.lastIndexOf(" ", max - 1);
+  return `${text.slice(0, space > max / 2 ? space : max - 1)}…`;
+};
+
+/**
+ * The merge's message, as a teammate would write it: what came in, never a worktree name, a sha or "into <branch>".
+ * Subject: `Merge branch '<ticket branch>'` when the fix sits at the tip of a branch named for its change, else
+ * `Merge <ids>: <what the fixes do>`. Body: the commits it brings (the one subject, or a list), then `Refs:`.
+ * Returned as its paragraphs, subject first.
+ */
+export function mergeMessage(dir, candidate, tickets) {
+  const branch = String(candidate.ticket.fix ?? "").split("@")[0].trim();
+  const atTip = TICKET_BRANCH.test(branch) && git(dir, "rev-parse", "--verify", "--quiet", `${branch}^{commit}`).out === candidate.sha;
+  const own = (t) => candidate.commits.filter((k) => k.ticket === t.id).at(-1)?.subject;
+  const summaries = tickets.map((t) => summaryOf(own(t) ?? "") || t.title || t.id);
+  const subject = atTip ? `Merge branch '${branch}'` : clip(`Merge ${tickets.map((t) => t.id).join(", ")}: ${summaries.join("; ")}`, 72);
+  const subjects = candidate.commits.map((k) => k.subject);
+  const brings = subjects.length === 1 ? subjects[0] : subjects.map((s) => `- ${s}`).join("\n");
+  return [subject, brings, `Refs: ${tickets.map((t) => t.id).join(", ")}`];
 }
 
 /** The plan as the release manager reads it. */

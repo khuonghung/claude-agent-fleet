@@ -200,6 +200,10 @@ test("integrate: fixed tickets become named merges; one stacked on unready work 
       commit("apps/web/y.ts", "chore: tidy");
       fs.writeFileSync(path.join(dir, "package.json"), '{"x":1}\n');
       const w2 = commit("apps/web/z.ts", "fix(web): DW-002 five");
+      // The protocol's way: a branch per ticket, named for the change, the ticket in a Refs trailer.
+      gitIn(dir, "switch", "-q", "main");
+      gitIn(dir, "switch", "-q", "-c", "fix/dx-001-null-user");
+      const x1 = commit("apps/api/u.ts", "fix(api): guard against a null user\n\nRefs: DX-001");
       gitIn(dir, "switch", "-q", "nt-integration");
       gitIn(dir, "merge", "-q", "--no-ff", a1, "-m", "merge(api): one");
       gitIn(dir, "switch", "-q", "main");
@@ -211,15 +215,22 @@ test("integrate: fixed tickets become named merges; one stacked on unready work 
       ticket("DW-001", "fixed", `nt-dev-web @ ${w1}`, "dev-web");
       ticket("DW-002", "fixed", `nt-dev-web @ ${w2}`, "dev-web");
       ticket("DW-003", "fixed", "", "dev-web");
+      ticket("DX-001", "fixed", `fix/dx-001-null-user @ ${x1}`, "dev-api");
       const r = run("integrate", "--json");
       assert.equal(r.status, 0, r.stderr);
       const plan = JSON.parse(r.stdout);
       assert.equal(plan.into, "nt-integration");
       assert.deepEqual(plan.merged.map((m) => m.id), ["DA-001"]);
       assert.deepEqual(plan.blocked, [{ id: "DA-003", owner: "dev-api", below: [{ sha: a2, ticket: "DA-002", status: "deferred" }] }]);
-      assert.equal(plan.merges.length, 1);
-      assert.deepEqual(plan.merges[0].tickets, ["DW-001", "DW-002"]);
-      assert.equal(plan.merges[0].command, `git merge --no-ff ${w2} -m "merge(web): ticket DW-001; ticket DW-002" -m "Tickets: DW-001, DW-002"`);
+      assert.equal(plan.merges.length, 2);
+      // A ticket branch named for its change: git's own subject for it, with what it brings and its ticket.
+      assert.deepEqual(plan.merges[0].tickets, ["DX-001"]);
+      assert.equal(plan.merges[0].command, `git merge --no-ff ${x1} -m "Merge branch 'fix/dx-001-null-user'" -m "fix(api): guard against a null user" -m "Refs: DX-001"`);
+      // Fixes on a member's worktree branch: no branch name in the message, what the fixes do instead.
+      assert.deepEqual(plan.merges[1].tickets, ["DW-001", "DW-002"]);
+      assert.equal(plan.merges[1].message, "Merge DW-001, DW-002: four; five");
+      assert.equal(plan.merges[1].body, "- fix(web): DW-001 four\n- chore: tidy\n- fix(web): DW-002 five\n\nRefs: DW-001, DW-002");
+      assert.doesNotMatch(plan.merges[1].command, /nt-dev-web|nt-integration/);
       assert.deepEqual(plan.unticketed.map((u) => u.subject), ["chore: tidy"]);
       assert.deepEqual(plan.missing.map((m) => m.id), ["DW-003"]);
       assert.equal(plan.fullSuite.needed, true, "package.json at the root changed");
