@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0 — 2026-11-21
+
+- Git history a teammate would write: the protocol has a Git section. Each ticket gets its own branch, cut from the integration branch and named for the change (`fix/da-004-expired-session-401`), never after a worktree. Commits follow the project's convention, or Conventional Commits when it has none: a short subject saying what the change does, the why in a body wrapped at 72, and the ticket in a `Refs:` trailer. A message never mentions the fleet, member ids or branch names. The release manager cuts `integration/<fleet name>` instead of using its worktree's branch.
+- `fleet integrate` names a merge for what it brings: `Merge branch '<ticket branch>'` when the fix sits at the tip of a well-named ticket branch, else `Merge <tickets>: <what the fixes do>`, taken from the commit subjects. The body lists the commits it brings and ends with `Refs:`; no worktree name, sha or `into <branch>`. Commits are tied to tickets through their `Refs:` trailer as well as their subject. The JSON adds `body` next to `message`.
+- The dashboard counts the commits on members' ticket branches: each member's lane reads the branches its tickets' `Fix:` lines name, as well as its worktree's (`refs` in the git state).
+- UI work is checked in the browser pane: `verify-before-done` walks a criterion on the running app (a dev server on a free port, `preview_start`, click through, console and network read) and logs the evidence as text. Testers and front-end builders are told to do so, `investigate-bug` reproduces UI bugs there, and `/agent-fleet:new` runs such members as desktop sessions, since a headless member has no browser.
+
 ## 0.10.0 — 2026-11-04
 
 - Members run in Claude Code only again: the runner for other agent CLIs (harness profiles, `fleet run`, `fleet harness`, `fleet halt`, the `onboard-harness` skill) is gone.
