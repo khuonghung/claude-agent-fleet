@@ -151,6 +151,8 @@ export interface Commit {
 export interface Branch {
   agent: string;
   branch: string;
+  /** Every branch read for the member: its worktree's and the ticket branches its `Fix:` lines name; absent before 0.11. */
+  refs?: string[];
   commits: Commit[];
   /** What the branch changes over the base (as a merge would bring it); absent from servers before 0.7. */
   stat?: { files: number; insertions: number; deletions: number };

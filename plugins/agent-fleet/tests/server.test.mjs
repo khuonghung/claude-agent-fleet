@@ -345,6 +345,42 @@ test("git: integrated commits are counted against the plan's integration branch,
   }
 });
 
+test("git: a member's work includes the ticket branches its Fix lines name; a branch that does not exist is skipped", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-git-"));
+  const git = (...args) => {
+    const r = spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  try {
+    git("init", "-q", "-b", "main");
+    git("commit", "-q", "--allow-empty", "-m", "base");
+    git("checkout", "-q", "-b", "claude/dev-api-ae6ee0");
+    git("checkout", "-q", "-b", "fix/da-001-expired-session", "main");
+    fs.writeFileSync(path.join(dir, "a.ts"), "one\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "fix(api): return 401 when the session has expired");
+    git("checkout", "-q", "-b", "feat/da-002-audit-log", "fix/da-001-expired-session");
+    fs.writeFileSync(path.join(dir, "a.ts"), "one\ntwo\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "feat(api): log who signed in");
+    const tickets = [
+      { id: "DA-001", owner: "dev-api", fix: "fix/da-001-expired-session @ abc1234" },
+      { id: "DA-002", owner: "dev-api", fix: "feat/da-002-audit-log @ def5678" },
+      { id: "DA-003", owner: "dev-api", fix: "fix/da-003-gone @ 0000000" },
+      { id: "DW-001", owner: "dev-web", fix: "" },
+    ];
+    const g = await readGit({ repo: { dir, base: "main" }, agents: [{ id: "dev-api", role: "developer" }, { id: "dev-web", role: "developer" }] }, { "dev-api": { branch: "claude/dev-api-ae6ee0" } }, tickets);
+    const b = g.branches.find((x) => x.agent === "dev-api");
+    assert.equal(b.branch, "claude/dev-api-ae6ee0", "the worktree's branch still names the member's lane");
+    assert.deepEqual(b.refs, ["claude/dev-api-ae6ee0", "fix/da-001-expired-session", "feat/da-002-audit-log"]);
+    assert.deepEqual(b.commits.map((c) => c.subject), ["feat(api): log who signed in", "fix(api): return 401 when the session has expired"], "each commit once, though one branch holds the other");
+    assert.deepEqual(b.stat, { files: 1, insertions: 2, deletions: 0 }, "a file both branches change counts once");
+    assert.equal(g.branches.some((x) => x.agent === "dev-web"), false, "no branch, no lane");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("git: each branch says what it changes over the base — lines, and files by package", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-git-"));
   const git = (...args) => {

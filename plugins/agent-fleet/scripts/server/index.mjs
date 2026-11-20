@@ -111,7 +111,7 @@ async function refreshBoard() {
 // Git and the port probes only matter to someone watching: with no client they keep their last reading.
 async function refreshGit() {
   if (!state.board || (clients.size === 0 && state.git)) return;
-  const next = await readGit(cfg, state.board.roster);
+  const next = await readGit(cfg, state.board.roster, state.board.tickets);
   if (JSON.stringify(next) !== JSON.stringify(state.git)) {
     state.git = next;
     dirty = true;
