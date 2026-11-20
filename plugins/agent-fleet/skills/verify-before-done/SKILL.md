@@ -23,7 +23,7 @@ Before any claim:
 **Skipped is not passed.** A suite that finds no database, no `.env` or no service often skips itself and still exits 0. Read the skipped count: if the tests that prove your claim were skipped, or more were skipped than the baseline (the release manager's, or your own first run), the claim is unproven — make them run (copy the `.env` into your worktree, start the service, pass the variable through the task runner) and run again.
 
 ```markdown
-- 14:32 dev-api: fixed on dev-api/fix @ 3f2a1c9 — `pnpm --filter api test` → 214 passed, 0 failed, 0 skipped; `pnpm --filter api typecheck` → 0 errors; repro from the ticket now returns 200 (output below)
+- 14:32 dev-api: fixed on fix/da-004-expired-session-401 @ 3f2a1c9 — `pnpm --filter api test` → 214 passed, 0 failed, 0 skipped; `pnpm --filter api typecheck` → 0 errors; repro from the ticket now returns 200 (output below)
 ```
 
 ## What proves what

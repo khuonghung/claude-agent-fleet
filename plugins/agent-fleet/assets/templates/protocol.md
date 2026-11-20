@@ -132,7 +132,7 @@ The `Status:` line holds the status word and nothing else (`- Status: duplicate`
 | `triaged` | the product owner | severity, decision and acceptance criteria are written |
 | `assigned` | the delivery lead (or the lead) | `Owner` and `Verifier` are set |
 | `in-progress` | the owner | they start the ticket — before reading code for it, planning or committing; again when they start on a `reopened` one; one `in-progress` per member at a time |
-| `fixed` | the owner | the commit is on their branch and the checks are green; `Fix:` names branch @ commit |
+| `fixed` | the owner | the commit is on the ticket's branch and the checks are green; `Fix:` names branch @ commit |
 | `integrated` | the release manager (or the lead) | the fix is merged into the integration branch |
 | `verified` | the verifier — never the owner or a crew member | checked on the integration branch against every criterion, with evidence |
 | `reopened` | the verifier, a reviewer, or the release manager when the merge breaks the checks | the fix misses a criterion or breaks something, with evidence; the owner takes it back to `in-progress` |
@@ -144,12 +144,42 @@ Putting a ticket down before it is fixed (blocked, handed over) sets it back to 
 
 Log times are the local clock when you write the line: read it with `date +%H:%M`, never estimate it. Append Log lines at the end, oldest first.
 
+## Git
+
+The owner reads this history after the fleet is gone, next to the commits their team wrote by hand. Write it the way a careful teammate would; the project's own conventions (CLAUDE.md, AGENTS.md, CONTRIBUTING, commitlint, `git log` of `{{base}}`) win over anything below.
+
+**One branch per ticket**, cut from the head of the integration branch (the release manager's branch in `ROSTER.md`; `{{base}}` while there is none): `git switch -c <type>/<ticket id>-<what it does> <integration branch>`, lowercase, the slug two to four words from the change, not the ticket title. If the name is taken, add a word.
+
+- Good: `fix/da-004-expired-session-401`, `feat/p4-001-ranked-page-search`, `docs/wd-002-comment-api`
+- Not: `claude/kwp2-dev-brain-0d09f0-P4-001`, `dev-api-2`, `da-004`, `fix-stuff`
+
+The branch your worktree was created on is only your workspace: never commit on it, never name it in `Fix:`. A ticket that needs another one that is not yet `integrated` is cut from that ticket's branch, and both tickets say so; never merge a teammate's branch into yours.
+
+**Commit messages** follow the project's convention; with none, Conventional Commits:
+
+```
+fix(api): return 401 when the session has expired
+
+The auth middleware compared the expiry with the server's local time,
+so sessions outlived their TTL by the UTC offset. Compare in UTC.
+
+Refs: DA-004
+```
+
+- **Subject**: `type(scope): summary`, imperative and lowercase, at most 72 characters, no full stop. Say what the change does in the words a teammate would use in review: `add ranked page search`, not `add the ranked search of the pages`; `fix race when two tabs save a draft`, not `fix the issue`.
+- **Body** (when the subject is not enough), after a blank line, wrapped at 72: why the change was needed and what it does differently — not a diary of the session, a list of files or the test output.
+- **Trailer**: `Refs: <ticket id>` (several: `Refs: DA-004, DA-007`). The ticket id lives here, not in the subject.
+- Never in a commit: the fleet, member ids, roles or your model ("builder 7", "dev-api", "as the tester asked"), worktree or branch names, emoji, `WIP`, `final`, `misc`, or a subject that only repeats the ticket title.
+- One logical change per commit; one ticket is usually one commit. Fixing your own commit before it is merged: `git commit --amend` or a new commit on the same branch, not "fix typo" commits stacked for the release manager.
+
+Merges into the integration branch are the release manager's (`integrate-branches`): `--no-ff`, a message that says what came in, never git's default and never a worktree name.
+
 ## Rules
 
 1. Never commit to `{{base}}`, never push, never open pull requests: the owner reviews and merges.
-2. Builders commit only on their own branch, one commit per ticket, with a test where tests exist, following the project's commit conventions and its CLAUDE.md / AGENTS.md. Each commit must merge on its own: never build a ticket on top of a commit whose ticket is not yet `integrated`. When your branch holds such a commit, start the next ticket on a new branch from the integration branch (`git switch -c <your branch>-<ticket id> <integration branch>`) and name it in `Fix:`. Work only on tickets assigned to you: never on one that is `deferred`, `wont-fix` or `duplicate` — a deferred ticket waits until the product owner brings it back.
+2. Builders commit only on their ticket branches (see Git), with a test where tests exist. Each commit must merge on its own: never build a ticket on top of a commit whose ticket is not yet `integrated`, except as Git says. `Fix:` names the ticket branch @ commit. Work only on tickets assigned to you: never on one that is `deferred`, `wont-fix` or `duplicate` — a deferred ticket waits until the product owner brings it back.
 3. Stay in your area (see Members). A change elsewhere: ask its owner.
-4. Only one member runs long-lived servers; kill processes by PID only, never by name.
+4. Only one member runs the long-lived shared servers; kill processes by PID only, never by name. A short-lived dev server to check a change in the browser is fine: on a free port (never one a teammate's server holds), stopped by PID when you are done.
 5. No secrets in tickets, reports or commits.
 6. Keep working until your window ends. Never sit waiting on a teammate: do other work and re-read the thread between steps; with nothing else to do, wait in bounded stretches (`Monitor` with an until-loop on the thread file, ten minutes at most), not `sleep`. Before you stop, write `reports/<id>.md`.
 7. Disagree in the thread with evidence, then follow the owner's decision.{{contextRule}}
